@@ -1,0 +1,1588 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Built-in LLM Chat (Chrome Prompt API)</title>
+  <style>
+    :root{
+      --bg:#ffffff;
+      --muted:#f7f7f8;
+      --muted2:#ececf1;
+      --text:#111827;
+      --sub:#6b7280;
+      --border:#e5e7eb;
+      --shadow:0 1px 2px rgba(0,0,0,.06);
+      --accent:#10a37f;
+      --danger:#ef4444;
+      --radius:14px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+      --sans: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji","Segoe UI Emoji";
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family:var(--sans);
+      color:var(--text);
+      background:var(--bg);
+    }
+
+    /* Layout */
+    .app{
+      height:100%;
+      display:flex;
+      min-height:100vh;
+    }
+    aside{
+      width:300px;
+      background:var(--muted);
+      border-right:1px solid var(--border);
+      display:flex;
+      flex-direction:column;
+    }
+    main{
+      flex:1;
+      display:flex;
+      flex-direction:column;
+      min-width:0;
+    }
+
+    /* Sidebar */
+    .side-top{
+      padding:14px;
+      display:flex;
+      gap:10px;
+      align-items:center;
+      border-bottom:1px solid var(--border);
+    }
+    .btn{
+      border:1px solid var(--border);
+      background:#fff;
+      color:var(--text);
+      border-radius:10px;
+      padding:10px 12px;
+      font-size:14px;
+      cursor:pointer;
+      box-shadow:var(--shadow);
+      display:inline-flex;
+      align-items:center;
+      gap:8px;
+      user-select:none;
+    }
+    .btn:hover{background:#fafafa}
+    .btn:disabled{opacity:.6; cursor:not-allowed}
+    .btn.primary{
+      background:var(--accent);
+      color:#fff;
+      border-color:rgba(0,0,0,.06);
+    }
+    .btn.primary:hover{filter:brightness(.98)}
+    .btn.danger{
+      background:#fff;
+      border-color:#fecaca;
+      color:var(--danger);
+    }
+    .search{
+      padding:0 14px 14px;
+      border-bottom:1px solid var(--border);
+    }
+    .search input{
+      width:100%;
+      padding:10px 12px;
+      border:1px solid var(--border);
+      border-radius:12px;
+      background:#fff;
+      outline:none;
+      font-size:14px;
+    }
+    .conv-list{
+      padding:10px;
+      overflow:auto;
+      flex:1;
+    }
+
+    .conv{
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      padding:10px 10px;
+      border-radius:12px;
+      cursor:pointer;
+      position:relative;
+    }
+    .conv:hover{background:rgba(0,0,0,.04)}
+    .conv.active{
+      background:#fff;
+      border:1px solid var(--border);
+      box-shadow:var(--shadow);
+    }
+    .conv-left{
+      min-width:0;
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+    }
+    .conv-title{
+      font-size:14px;
+      line-height:1.2;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+      max-width:170px;
+    }
+    .conv-meta{
+      font-size:12px;
+      color:var(--sub);
+    }
+    .conv-right{
+      display:flex;
+      align-items:center;
+      gap:8px;
+      flex:0 0 auto;
+    }
+    .pill{
+      font-size:12px;
+      color:var(--sub);
+      border:1px solid var(--border);
+      background:#fff;
+      padding:4px 8px;
+      border-radius:999px;
+      white-space:nowrap;
+    }
+    .icon-btn{
+      width:30px;
+      height:30px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:#fff;
+      box-shadow:var(--shadow);
+      cursor:pointer;
+      display:inline-flex;
+      align-items:center;
+      justify-content:center;
+      font-size:14px;
+      color:var(--danger);
+      opacity:0;
+      transform:translateX(4px);
+      transition:opacity .12s ease, transform .12s ease;
+    }
+    .conv:hover .icon-btn,
+    .conv.active .icon-btn{
+      opacity:1;
+      transform:translateX(0);
+    }
+    .icon-btn:hover{
+      background:#fff5f5;
+      border-color:#fecaca;
+    }
+
+    .side-bottom{
+      padding:12px 14px;
+      border-top:1px solid var(--border);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+    }
+
+    /* Header */
+    .topbar{
+      padding:12px 16px;
+      border-bottom:1px solid var(--border);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+      min-height:56px;
+    }
+    .title-wrap{
+      min-width:0;
+      display:flex;
+      flex-direction:column;
+      gap:2px;
+    }
+    .title{
+      font-size:15px;
+      font-weight:600;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+    }
+    .status{
+      font-size:12px;
+      color:var(--sub);
+      display:flex;
+      align-items:center;
+      gap:10px;
+      flex-wrap:wrap;
+    }
+    .dot{
+      width:8px; height:8px; border-radius:50%;
+      display:inline-block;
+      background:#9ca3af;
+    }
+    .dot.ok{background:var(--accent)}
+    .dot.bad{background:var(--danger)}
+    .dot.warn{background:#f59e0b}
+
+    .progress{
+      width:180px;
+      height:8px;
+      border-radius:999px;
+      background:var(--muted2);
+      overflow:hidden;
+      border:1px solid var(--border);
+    }
+    .progress > div{
+      height:100%;
+      width:0%;
+      background:var(--accent);
+    }
+
+    /* Messages */
+    .messages{
+      flex:1;
+      overflow:auto;
+      padding:20px 0;
+      background:var(--bg);
+      position:relative;
+    }
+    .thread{
+      max-width:840px;
+      margin:0 auto;
+      padding:0 16px;
+      display:flex;
+      flex-direction:column;
+      gap:14px;
+    }
+
+    /* small credit link (bottom-left inside chat history pane) */
+    .credit-badge{
+      position:sticky;
+      left:14px;
+      bottom:10px;
+      display:inline-flex;
+      align-items:center;
+      gap:6px;
+      padding:6px 10px;
+      margin-left:14px;
+      margin-top:12px;
+      margin-bottom:8px;
+      border:1px solid var(--border);
+      background:rgba(255,255,255,.9);
+      backdrop-filter:saturate(1.2) blur(6px);
+      border-radius:999px;
+      box-shadow:var(--shadow);
+      font-size:12px;
+      color:var(--sub);
+      width:max-content;
+    }
+    .credit-badge a{
+      color:inherit;
+      text-decoration:none;
+      font-weight:600;
+    }
+    .credit-badge a:hover{ text-decoration:underline; }
+
+    .msg{
+      display:flex;
+      gap:12px;
+      align-items:flex-start;
+    }
+
+    /* Avatar column (robot icon + speak button) */
+    .avatar-col{
+      display:flex;
+      flex-direction:column;
+      align-items:center;
+      gap:6px;
+      flex:0 0 auto;
+      width:34px; /* aligns with avatar size */
+    }
+    .avatar{
+      width:34px; height:34px;
+      border-radius:10px;
+      background:var(--muted2);
+      border:1px solid var(--border);
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      font-size:14px;
+      user-select:none;
+    }
+    .speak-btn{
+      width:34px;
+      border-radius:10px;
+      border:1px solid var(--border);
+      background:#fff;
+      box-shadow:var(--shadow);
+      cursor:pointer;
+      font-size:10.5px;
+      padding:6px 0;
+      color:var(--sub);
+      line-height:1;
+    }
+    .speak-btn:hover{ background:#fafafa; }
+    .speak-btn.speaking{
+      border-color:#cceee4;
+      background:#e7f7f2;
+      color:#065f46;
+    }
+
+    .bubble{
+      border:1px solid var(--border);
+      border-radius:var(--radius);
+      padding:12px 12px;
+      background:#fff;
+      box-shadow:var(--shadow);
+      min-width:0;
+      max-width:100%;
+      overflow:hidden;
+    }
+    .msg.user{flex-direction:row-reverse}
+    .msg.user .avatar{background:#e7f7f2; border-color:#cceee4}
+    .msg.user .bubble{background:#e7f7f2; border-color:#cceee4}
+
+    .meta-row{
+      margin-top:8px;
+      display:flex;
+      gap:8px;
+      align-items:center;
+      justify-content:flex-end;
+      color:var(--sub);
+      font-size:12px;
+    }
+    .copy{
+      border:none;
+      background:transparent;
+      color:var(--sub);
+      cursor:pointer;
+      padding:4px 6px;
+      border-radius:8px;
+    }
+    .copy:hover{background:rgba(0,0,0,.04)}
+    .mono{
+      font-family:var(--mono);
+      font-size:12px;
+      color:var(--sub);
+    }
+    .spinner{
+      width:14px;height:14px;border-radius:50%;
+      border:2px solid var(--muted2);
+      border-top-color:var(--accent);
+      animation:spin 1s linear infinite;
+      display:inline-block;
+      vertical-align:middle;
+      margin-right:8px;
+    }
+    @keyframes spin{to{transform:rotate(360deg)}}
+
+    /* Markdown styles inside message bubbles */
+    .md{ font-size:14px; line-height:1.55; }
+    .md p{ margin:0 0 10px; }
+    .md p:last-child{ margin-bottom:0; }
+    .md h1,.md h2,.md h3,.md h4,.md h5,.md h6{
+      margin:10px 0 8px;
+      line-height:1.25;
+    }
+    .md h1{ font-size:22px; }
+    .md h2{ font-size:18px; }
+    .md h3{ font-size:16px; }
+    .md h4{ font-size:15px; }
+    .md h5,.md h6{ font-size:14px; color:var(--sub); }
+    .md a{ color:var(--accent); text-decoration:none; }
+    .md a:hover{ text-decoration:underline; }
+    .md code{
+      font-family:var(--mono);
+      font-size:12.5px;
+      background:rgba(0,0,0,.04);
+      border:1px solid rgba(0,0,0,.06);
+      padding:1px 6px;
+      border-radius:8px;
+      word-break:break-word;
+    }
+    .md pre{
+      margin:10px 0;
+      padding:12px 12px;
+      background:#0b1020;
+      color:#e5e7eb;
+      border-radius:12px;
+      overflow:auto;
+      border:1px solid rgba(0,0,0,.10);
+    }
+    .md pre code{
+      background:transparent;
+      border:none;
+      padding:0;
+      color:inherit;
+      font-size:12.5px;
+    }
+    .md ul,.md ol{
+      margin:8px 0 10px 20px;
+      padding:0;
+    }
+    .md li{ margin:4px 0; }
+    .md blockquote{
+      margin:10px 0;
+      padding:8px 12px;
+      border-left:4px solid var(--border);
+      background:rgba(0,0,0,.02);
+      border-radius:10px;
+      color:var(--sub);
+    }
+    .md hr{
+      border:none;
+      border-top:1px solid var(--border);
+      margin:12px 0;
+    }
+
+    /* Composer */
+    .composer{
+      border-top:1px solid var(--border);
+      padding:14px 16px 18px;
+      background:linear-gradient(#fff, #fff);
+    }
+    .composer-inner{
+      max-width:840px;
+      margin:0 auto;
+      display:flex;
+      gap:10px;
+      align-items:flex-end;
+    }
+    textarea{
+      flex:1;
+      resize:none;
+      min-height:44px;
+      max-height:160px;
+      padding:12px 12px;
+      border:1px solid var(--border);
+      border-radius:14px;
+      outline:none;
+      font-size:14px;
+      line-height:1.35;
+      background:#fff;
+      box-shadow:var(--shadow);
+    }
+    .right-actions{
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    .hint{
+      max-width:840px;
+      margin:10px auto 0;
+      padding:0 4px;
+      font-size:12px;
+      color:var(--sub);
+    }
+
+    /* Modal */
+    .modal-backdrop{
+      position:fixed; inset:0;
+      background:rgba(0,0,0,.35);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding:18px;
+    }
+    .modal{
+      width:min(720px, 100%);
+      background:#fff;
+      border:1px solid var(--border);
+      border-radius:16px;
+      box-shadow:0 20px 60px rgba(0,0,0,.18);
+      overflow:hidden;
+    }
+    .modal header{
+      padding:12px 14px;
+      border-bottom:1px solid var(--border);
+      display:flex;
+      justify-content:space-between;
+      align-items:center;
+      gap:10px;
+    }
+    .modal h2{
+      font-size:14px;
+      margin:0;
+    }
+    .modal .content{
+      padding:14px;
+      display:grid;
+      gap:12px;
+    }
+    .field{
+      display:grid;
+      gap:6px;
+    }
+    .field label{
+      font-size:12px;
+      color:var(--sub);
+    }
+    .field input, .field textarea{
+      width:100%;
+      padding:10px 12px;
+      border:1px solid var(--border);
+      border-radius:12px;
+      outline:none;
+      font-size:14px;
+    }
+    .modal footer{
+      padding:12px 14px;
+      border-top:1px solid var(--border);
+      display:flex;
+      gap:10px;
+      justify-content:flex-end;
+    }
+
+    @media (max-width: 860px){
+      aside{display:none}
+      .progress{display:none}
+      .credit-badge{ margin-left:10px; left:10px; }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <aside>
+      <div class="side-top">
+        <button class="btn primary" id="newChatBtn" title="New chat">➕ New</button>
+        <button class="btn" id="settingsBtn" title="Settings">⚙️ Settings</button>
+      </div>
+
+      <div class="search">
+        <input id="searchInput" type="search" placeholder="Search chats…" />
+      </div>
+
+      <div class="conv-list" id="convList"></div>
+
+      <div class="side-bottom">
+        <span class="pill" id="storagePill">LocalStorage</span>
+        <button class="btn danger" id="clearAllBtn" title="Delete all chats">🗑️ Clear</button>
+      </div>
+    </aside>
+
+    <main>
+      <div class="topbar">
+        <div class="title-wrap">
+          <div class="title" id="activeTitle">Chat</div>
+          <div class="status">
+            <span class="dot" id="statusDot"></span>
+            <span id="statusText">Checking Prompt API…</span>
+            <span class="mono" id="quotaText"></span>
+          </div>
+        </div>
+
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div class="progress" id="dlWrap" title="Model download progress" style="display:none;">
+            <div id="dlBar"></div>
+          </div>
+          <button class="btn" id="exportBtn" title="Export this chat as JSON">⬇️ Export</button>
+          <button class="btn danger" id="deleteBtn" title="Delete this chat">🗑️</button>
+        </div>
+      </div>
+
+      <div class="messages" id="messages">
+        <div class="thread" id="thread"></div>
+
+        <div class="credit-badge" aria-label="Credit">
+          <span>made with ❤️ by</span>
+          <a href="https://equites.digital" target="_blank" rel="noopener noreferrer">Equites.Digital</a>
+        </div>
+      </div>
+
+      <div class="composer">
+        <div class="composer-inner">
+          <textarea id="input" placeholder="Message…" rows="1"></textarea>
+          <div class="right-actions">
+            <button class="btn" id="stopBtn" style="display:none;">⏹ Stop</button>
+            <button class="btn primary" id="sendBtn">➤ Send</button>
+          </div>
+        </div>
+        <div class="hint" id="hint">
+          Tip: Press <b>Enter</b> to send, <b>Shift+Enter</b> for a newline. (The Prompt API requires Chrome’s built-in AI support.)
+        </div>
+      </div>
+    </main>
+  </div>
+
+  <!-- Settings modal -->
+  <div class="modal-backdrop" id="modalBackdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal">
+      <header>
+        <h2>Settings</h2>
+        <button class="btn" id="closeModalBtn">✕</button>
+      </header>
+
+      <div class="content">
+        <div class="field">
+          <label for="systemPrompt">System prompt (prepended to every chat)</label>
+          <textarea id="systemPrompt" rows="3"></textarea>
+        </div>
+
+        <div style="display:grid; grid-template-columns: 1fr 1fr; gap:12px;">
+          <div class="field">
+            <label for="temperature">Temperature</label>
+            <input id="temperature" type="number" step="0.1" min="0" max="2" />
+          </div>
+          <div class="field">
+            <label for="topK">Top-K</label>
+            <input id="topK" type="number" step="1" min="1" max="128" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>About</label>
+          <div style="font-size:13px;color:var(--sub);line-height:1.5;">
+            Uses Chrome’s built-in <b>Prompt API</b> (<code class="mono">LanguageModel.create()</code>, <code class="mono">promptStreaming()</code>)
+            and stores chat history in <b>LocalStorage</b> via <code class="mono">initialPrompts</code>.
+          </div>
+        </div>
+      </div>
+
+      <footer>
+        <button class="btn" id="resetSessionBtn" title="Recreate the on-device session from stored history">🔄 Rebuild session</button>
+        <button class="btn primary" id="saveSettingsBtn">💾 Save</button>
+      </footer>
+    </div>
+  </div>
+
+  <script>
+    /***********************
+     * Markdown renderer (safe, lightweight)
+     ***********************/
+    function escapeHtml(s){
+      return (s ?? "").replace(/[&<>"']/g, ch => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"
+      }[ch]));
+    }
+    function escapeAttr(s){
+      return escapeHtml(s).replace(/`/g, "&#96;");
+    }
+    function safeHref(url){
+      try{
+        const u = new URL(url, location.href);
+        if (["http:", "https:", "mailto:"].includes(u.protocol)) return u.href;
+        return null;
+      } catch {
+        return null;
+      }
+    }
+    function inlineMdToHtml(text){
+      let s = escapeHtml(text);
+      s = s.replace(/`([^`]+?)`/g, (m, code) => `<code>${code}</code>`);
+      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m, label, url) => {
+        const href = safeHref(url.trim());
+        if (!href) return `${label} (${url})`;
+        return `<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${label}</a>`;
+      });
+      s = s.replace(/(^|[\s(])((https?:\/\/)[^\s<]+)/g, (m, pre, url) => {
+        const href = safeHref(url);
+        if (!href) return m;
+        return `${pre}<a href="${escapeAttr(href)}" target="_blank" rel="noopener noreferrer">${url}</a>`;
+      });
+      s = s.replace(/\*\*([^\*]+?)\*\*/g, "<strong>$1</strong>");
+      s = s.replace(/(^|[^\*])\*([^\*]+?)\*(?!\*)/g, "$1<em>$2</em>");
+      return s;
+    }
+
+    function markdownToHtml(md){
+      const lines = (md ?? "").replace(/\r\n/g, "\n").split("\n");
+      let out = "";
+      let inCode = false;
+      let codeLang = "";
+      let codeBuf = [];
+      let inUl = false;
+      let inOl = false;
+      let inBlockquote = false;
+
+      function closeLists(){
+        if (inUl){ out += "</ul>"; inUl = false; }
+        if (inOl){ out += "</ol>"; inOl = false; }
+      }
+      function closeBlockquote(){
+        if (inBlockquote){ out += "</blockquote>"; inBlockquote = false; }
+      }
+      function flushParagraph(par){
+        if (!par.trim()) return;
+        out += `<p>${inlineMdToHtml(par)}</p>`;
+      }
+
+      let paraBuf = "";
+
+      for (let i=0; i<lines.length; i++){
+        const raw = lines[i];
+
+        const fence = raw.match(/^```(\w+)?\s*$/);
+        if (fence){
+          closeLists();
+          closeBlockquote();
+          if (!inCode){
+            flushParagraph(paraBuf); paraBuf = "";
+            inCode = true;
+            codeLang = fence[1] || "";
+            codeBuf = [];
+          } else {
+            const code = escapeHtml(codeBuf.join("\n"));
+            const cls = codeLang ? ` class="language-${escapeAttr(codeLang)}"` : "";
+            out += `<pre><code${cls}>${code}</code></pre>`;
+            inCode = false;
+            codeLang = "";
+            codeBuf = [];
+          }
+          continue;
+        }
+        if (inCode){
+          codeBuf.push(raw);
+          continue;
+        }
+
+        if (/^\s*---\s*$/.test(raw) || /^\s*\*\*\*\s*$/.test(raw)){
+          flushParagraph(paraBuf); paraBuf = "";
+          closeLists(); closeBlockquote();
+          out += "<hr>";
+          continue;
+        }
+
+        const bq = raw.match(/^\s*>\s?(.*)$/);
+        if (bq){
+          flushParagraph(paraBuf); paraBuf = "";
+          closeLists();
+          if (!inBlockquote){ out += "<blockquote>"; inBlockquote = true; }
+          const content = bq[1] ?? "";
+          out += `<p>${inlineMdToHtml(content)}</p>`;
+          continue;
+        } else {
+          closeBlockquote();
+        }
+
+        const h = raw.match(/^(#{1,6})\s+(.*)$/);
+        if (h){
+          flushParagraph(paraBuf); paraBuf = "";
+          closeLists();
+          const level = h[1].length;
+          out += `<h${level}>${inlineMdToHtml(h[2])}</h${level}>`;
+          continue;
+        }
+
+        const ul = raw.match(/^\s*[-*+]\s+(.*)$/);
+        const ol = raw.match(/^\s*(\d+)\.\s+(.*)$/);
+
+        if (ul){
+          flushParagraph(paraBuf); paraBuf = "";
+          if (inOl){ out += "</ol>"; inOl = false; }
+          if (!inUl){ out += "<ul>"; inUl = true; }
+          out += `<li>${inlineMdToHtml(ul[1])}</li>`;
+          continue;
+        }
+        if (ol){
+          flushParagraph(paraBuf); paraBuf = "";
+          if (inUl){ out += "</ul>"; inUl = false; }
+          if (!inOl){ out += "<ol>"; inOl = true; }
+          out += `<li>${inlineMdToHtml(ol[2])}</li>`;
+          continue;
+        }
+
+        if (!raw.trim()){
+          closeLists();
+          flushParagraph(paraBuf); paraBuf = "";
+          continue;
+        }
+
+        if (paraBuf) paraBuf += "\n" + raw;
+        else paraBuf = raw;
+      }
+
+      if (!inCode){
+        closeLists();
+        closeBlockquote();
+        flushParagraph(paraBuf);
+      } else {
+        const code = escapeHtml(codeBuf.join("\n"));
+        out += `<pre><code>${code}</code></pre>`;
+      }
+
+      return out || "<p></p>";
+    }
+
+    function setMessageContent(contentEl, rawText){
+      contentEl.dataset.raw = rawText ?? "";
+      contentEl.innerHTML = markdownToHtml(rawText ?? "");
+    }
+
+    /***********************
+     * Speech (Web Speech API / speechSynthesis)
+     ***********************/
+    const speechState = { activeBtn: null };
+
+    function markdownToPlainText(md){
+      let s = (md ?? "").replace(/\r\n/g, "\n");
+
+      // remove fenced code markers but keep code content
+      s = s.replace(/```[\w-]*\n([\s\S]*?)```/g, "$1");
+      // inline code
+      s = s.replace(/`([^`]+)`/g, "$1");
+      // links [text](url) -> text
+      s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, "$1");
+      // headings, blockquotes, list markers
+      s = s.replace(/^#{1,6}\s+/gm, "");
+      s = s.replace(/^\s*>\s?/gm, "");
+      s = s.replace(/^\s*[-*+]\s+/gm, "");
+      s = s.replace(/^\s*\d+\.\s+/gm, "");
+      // bold/italic markers
+      s = s.replace(/\*\*([^*]+)\*\*/g, "$1");
+      s = s.replace(/\*([^*]+)\*/g, "$1");
+      s = s.replace(/__([^_]+)__/g, "$1");
+      s = s.replace(/_([^_]+)_/g, "$1");
+      // collapse whitespace a bit
+      s = s.replace(/\n{3,}/g, "\n\n").trim();
+      return s;
+    }
+
+    function stopSpeaking(){
+      if (!("speechSynthesis" in window)) return;
+      try{ window.speechSynthesis.cancel(); } catch {}
+      if (speechState.activeBtn){
+        speechState.activeBtn.classList.remove("speaking");
+        speechState.activeBtn.textContent = "🔊 Speak";
+        speechState.activeBtn = null;
+      }
+    }
+
+    function speakFromContent(btn, contentEl){
+      if (!("speechSynthesis" in window)) {
+        alert("Speech synthesis is not supported in this browser.");
+        return;
+      }
+
+      // Toggle stop if same button is active
+      if (speechState.activeBtn === btn && window.speechSynthesis.speaking) {
+        stopSpeaking();
+        return;
+      }
+
+      // Stop any previous speech
+      stopSpeaking();
+
+      const raw = contentEl?.dataset?.raw || "";
+      const text = markdownToPlainText(raw);
+      if (!text) return;
+
+      const utt = new SpeechSynthesisUtterance(text);
+      utt.rate = 1;
+      utt.pitch = 1;
+      utt.volume = 1;
+
+      // Prefer a local/default voice if available (browser decides best)
+      const voices = window.speechSynthesis.getVoices?.() || [];
+      if (voices.length){
+        const preferred =
+          voices.find(v => v.default) ||
+          voices.find(v => /en/i.test(v.lang)) ||
+          voices[0];
+        if (preferred) utt.voice = preferred;
+      }
+
+      speechState.activeBtn = btn;
+      btn.classList.add("speaking");
+      btn.textContent = "⏹ Stop";
+
+      utt.onend = () => { if (speechState.activeBtn === btn) stopSpeaking(); };
+      utt.onerror = () => { if (speechState.activeBtn === btn) stopSpeaking(); };
+
+      window.speechSynthesis.speak(utt);
+    }
+
+    // Some browsers populate voices asynchronously
+    if ("speechSynthesis" in window && window.speechSynthesis.onvoiceschanged !== undefined) {
+      window.speechSynthesis.onvoiceschanged = () => { /* warm-up */ window.speechSynthesis.getVoices(); };
+    }
+
+    /***********************
+     * Storage + state
+     ***********************/
+    const STORAGE_KEY = "prompt_chat_ui_v1";
+    const DEFAULT_SYSTEM_PROMPT = "You are a helpful assistant. Be concise and clear.";
+    const MAX_TURNS_TO_KEEP = 200;
+
+    function safeJsonParse(s, fallback){
+      try { return JSON.parse(s); } catch { return fallback; }
+    }
+    function now(){ return Date.now(); }
+    function uuid(){
+      return (crypto && crypto.randomUUID) ? crypto.randomUUID() :
+        "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, c => {
+          const r = Math.random()*16|0, v = c==="x" ? r : (r&0x3|0x8);
+          return v.toString(16);
+        });
+    }
+
+    function makeConversation(id, title, settings){
+      const createdAt = now();
+      const systemPrompt = (settings?.systemPrompt || DEFAULT_SYSTEM_PROMPT).trim() || DEFAULT_SYSTEM_PROMPT;
+      const topK = Number.isFinite(settings?.topK) ? settings.topK : 3;
+      const temperature = Number.isFinite(settings?.temperature) ? settings.temperature : 1;
+
+      return {
+        id,
+        title,
+        createdAt,
+        updatedAt: createdAt,
+        sessionData: {
+          initialPrompts: [
+            { role: "system", content: systemPrompt }
+          ],
+          topK,
+          temperature
+        }
+      };
+    }
+
+    function loadState(){
+      const raw = localStorage.getItem(STORAGE_KEY);
+      const st = safeJsonParse(raw, null);
+      if (st && st.version === 1 && Array.isArray(st.conversations)) return st;
+
+      const id = uuid();
+      const settings = {
+        systemPrompt: DEFAULT_SYSTEM_PROMPT,
+        temperature: 1,
+        topK: 3,
+      };
+      const fresh = {
+        version: 1,
+        activeId: id,
+        settings,
+        conversations: [makeConversation(id, "New chat", settings)]
+      };
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+      return fresh;
+    }
+
+    const state = loadState();
+
+    function saveState(){
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
+    function getActiveConversation(){
+      return state.conversations.find(c => c.id === state.activeId) || state.conversations[0];
+    }
+
+    /***********************
+     * Prompt API session management
+     ***********************/
+    let sessionsById = new Map();
+    let currentAbort = null;
+
+    function apiAvailable(){
+      return typeof window.LanguageModel !== "undefined" &&
+             typeof window.LanguageModel.create === "function";
+    }
+
+    function setStatus(kind, text){
+      const dot = document.getElementById("statusDot");
+      dot.className = "dot" + (kind ? (" " + kind) : "");
+      document.getElementById("statusText").textContent = text;
+    }
+
+    function setQuota(session){
+      const el = document.getElementById("quotaText");
+      if (!session || typeof session.inputUsage !== "number" || typeof session.inputQuota !== "number"){
+        el.textContent = "";
+        return;
+      }
+      el.textContent = `${session.inputUsage}/${session.inputQuota} tokens`;
+    }
+
+    async function checkAvailability(){
+      if (!apiAvailable()){
+        setStatus("bad", "Prompt API not available in this browser.");
+        return "unavailable";
+      }
+      try{
+        const availability = await LanguageModel.availability();
+        if (availability === "available"){
+          setStatus("ok", "Ready (Prompt API available).");
+        } else if (availability === "downloading"){
+          setStatus("warn", "Model downloading (first run can take a while).");
+        } else {
+          setStatus("bad", "Unavailable on this device/origin (see Chrome flags/origin trial).");
+        }
+        return availability;
+      } catch (err){
+        setStatus("bad", `Availability check failed: ${err?.name || "Error"}`);
+        return "unavailable";
+      }
+    }
+
+    async function ensureSession(conv){
+      if (sessionsById.has(conv.id)) return sessionsById.get(conv.id);
+      if (!apiAvailable()) throw new Error("Prompt API not available (window.LanguageModel missing).");
+
+      const sys = (state.settings.systemPrompt || DEFAULT_SYSTEM_PROMPT).trim() || DEFAULT_SYSTEM_PROMPT;
+      if (!conv.sessionData.initialPrompts.length || conv.sessionData.initialPrompts[0].role !== "system"){
+        conv.sessionData.initialPrompts.unshift({role:"system", content: sys});
+      } else {
+        conv.sessionData.initialPrompts[0].content = sys;
+      }
+
+      const opts = {
+        initialPrompts: conv.sessionData.initialPrompts,
+        topK: conv.sessionData.topK,
+        temperature: conv.sessionData.temperature,
+        monitor(m){
+          const wrap = document.getElementById("dlWrap");
+          const bar = document.getElementById("dlBar");
+          wrap.style.display = "block";
+          m.addEventListener("downloadprogress", (e) => {
+            const pct = Math.max(0, Math.min(1, e.loaded || 0)) * 100;
+            bar.style.width = pct.toFixed(1) + "%";
+            setStatus("warn", `Model downloading… ${pct.toFixed(1)}%`);
+            if (pct >= 99.9){
+              setTimeout(() => { wrap.style.display = "none"; }, 800);
+            }
+          });
+        }
+      };
+
+      const session = await LanguageModel.create(opts);
+      sessionsById.set(conv.id, session);
+      setQuota(session);
+      return session;
+    }
+
+    function dropSession(convId){
+      sessionsById.delete(convId);
+    }
+
+    /***********************
+     * Conversation delete helpers
+     ***********************/
+    function deleteConversationById(id, { confirmPrompt = true } = {}){
+      const conv = state.conversations.find(c => c.id === id);
+      if (!conv) return;
+
+      if (confirmPrompt){
+        if (!confirm(`Delete "${conv.title || "New chat"}"?`)) return;
+      }
+
+      state.conversations = state.conversations.filter(c => c.id !== id);
+      dropSession(id);
+
+      if (state.activeId === id){
+        if (!state.conversations.length){
+          const newId = uuid();
+          state.conversations = [makeConversation(newId, "New chat", state.settings)];
+          state.activeId = newId;
+        } else {
+          state.activeId = state.conversations[0].id;
+        }
+      } else if (!state.conversations.length){
+        const newId = uuid();
+        state.conversations = [makeConversation(newId, "New chat", state.settings)];
+        state.activeId = newId;
+      }
+
+      saveState();
+      renderSidebar();
+      renderActiveHeader();
+      renderThread();
+    }
+
+    /***********************
+     * UI rendering
+     ***********************/
+    const convListEl = document.getElementById("convList");
+    const threadEl = document.getElementById("thread");
+    const messagesEl = document.getElementById("messages");
+    const activeTitleEl = document.getElementById("activeTitle");
+    const searchInputEl = document.getElementById("searchInput");
+
+    function fmtTime(ts){
+      try{
+        const d = new Date(ts);
+        return d.toLocaleString(undefined, {hour:"2-digit", minute:"2-digit"});
+      } catch { return ""; }
+    }
+
+    function getDisplayMessages(conv){
+      return (conv.sessionData.initialPrompts || []).filter(m => m.role !== "system");
+    }
+
+    function renderSidebar(){
+      const q = (searchInputEl.value || "").toLowerCase().trim();
+      convListEl.innerHTML = "";
+
+      const sorted = [...state.conversations].sort((a,b) => (b.updatedAt||0) - (a.updatedAt||0));
+      for (const conv of sorted){
+        if (q && !(conv.title||"").toLowerCase().includes(q)) continue;
+
+        const row = document.createElement("div");
+        row.className = "conv" + (conv.id === state.activeId ? " active" : "");
+        row.addEventListener("click", () => selectConversation(conv.id));
+
+        const left = document.createElement("div");
+        left.className = "conv-left";
+
+        const t = document.createElement("div");
+        t.className = "conv-title";
+        t.textContent = conv.title || "New chat";
+
+        const meta = document.createElement("div");
+        meta.className = "conv-meta";
+        meta.textContent = new Date(conv.updatedAt || conv.createdAt).toLocaleDateString();
+
+        left.appendChild(t);
+        left.appendChild(meta);
+
+        const right = document.createElement("div");
+        right.className = "conv-right";
+
+        const pill = document.createElement("span");
+        pill.className = "pill";
+        const n = getDisplayMessages(conv).length;
+        pill.textContent = n ? `${n} msgs` : "empty";
+
+        const del = document.createElement("button");
+        del.className = "icon-btn";
+        del.type = "button";
+        del.title = "Delete chat";
+        del.textContent = "🗑️";
+        del.addEventListener("click", (e) => {
+          e.stopPropagation();
+          deleteConversationById(conv.id, { confirmPrompt: true });
+        });
+
+        right.appendChild(pill);
+        right.appendChild(del);
+
+        row.appendChild(left);
+        row.appendChild(right);
+
+        row.addEventListener("dblclick", (e) => {
+          e.stopPropagation();
+          const name = prompt("Rename chat:", conv.title || "");
+          if (name !== null){
+            conv.title = (name.trim() || "New chat");
+            conv.updatedAt = now();
+            saveState();
+            renderSidebar();
+            renderActiveHeader();
+          }
+        });
+
+        convListEl.appendChild(row);
+      }
+    }
+
+    function renderActiveHeader(){
+      const conv = getActiveConversation();
+      activeTitleEl.textContent = conv?.title || "Chat";
+    }
+
+    function addMessageToUI(role, content, { ts } = {}){
+      const row = document.createElement("div");
+      row.className = "msg " + (role === "user" ? "user" : "assistant");
+
+      // Avatar column (robot icon + speak)
+      const avatarCol = document.createElement("div");
+      avatarCol.className = "avatar-col";
+
+      const avatar = document.createElement("div");
+      avatar.className = "avatar";
+      avatar.textContent = role === "user" ? "🧑" : "🤖";
+      avatarCol.appendChild(avatar);
+
+      const bubble = document.createElement("div");
+      bubble.className = "bubble";
+
+      const contentEl = document.createElement("div");
+      contentEl.className = "md";
+      setMessageContent(contentEl, content || "");
+      bubble.appendChild(contentEl);
+
+      const meta = document.createElement("div");
+      meta.className = "meta-row";
+
+      const time = document.createElement("span");
+      time.textContent = ts ? fmtTime(ts) : "";
+      time.style.marginRight = "auto";
+      time.style.opacity = ts ? "1" : "0";
+
+      const copyBtn = document.createElement("button");
+      copyBtn.className = "copy";
+      copyBtn.textContent = "Copy";
+      copyBtn.addEventListener("click", async () => {
+        try{
+          const raw = contentEl.dataset.raw || "";
+          await navigator.clipboard.writeText(raw);
+          copyBtn.textContent = "Copied";
+          setTimeout(() => copyBtn.textContent = "Copy", 900);
+        } catch {
+          copyBtn.textContent = "Failed";
+          setTimeout(() => copyBtn.textContent = "Copy", 900);
+        }
+      });
+
+      meta.appendChild(time);
+      meta.appendChild(copyBtn);
+      bubble.appendChild(meta);
+
+      // Speak button (assistant only) — appears under the robot icon
+      let speakBtn = null;
+      if (role !== "user"){
+        speakBtn = document.createElement("button");
+        speakBtn.className = "speak-btn";
+        speakBtn.type = "button";
+        speakBtn.textContent = "🔊 Speak";
+        speakBtn.title = "Speak this response";
+        speakBtn.addEventListener("click", (e) => {
+          e.stopPropagation();
+          speakFromContent(speakBtn, contentEl);
+        });
+        avatarCol.appendChild(speakBtn);
+      }
+
+      row.appendChild(avatarCol);
+      row.appendChild(bubble);
+
+      threadEl.appendChild(row);
+      return { row, bubble, contentEl, meta, speakBtn };
+    }
+
+    function scrollToBottom(){
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function renderThread(){
+      stopSpeaking(); // avoid speaking a message that gets removed from DOM
+      const conv = getActiveConversation();
+      threadEl.innerHTML = "";
+
+      const msgs = getDisplayMessages(conv);
+      if (!msgs.length){
+        const empty = document.createElement("div");
+        empty.className = "bubble";
+        empty.style.background = "var(--muted)";
+        empty.style.borderStyle = "dashed";
+        empty.innerHTML = "<div class='md'><p>Start a new conversation.</p><p style='margin-top:8px;color:var(--sub);font-size:13px'>If the Prompt API is unavailable, run on <b>localhost</b> with the required Chrome flags / origin trial enabled.</p></div>";
+        threadEl.appendChild(empty);
+        return;
+      }
+
+      msgs.forEach((m) => addMessageToUI(m.role, m.content, { ts: m.ts }));
+      scrollToBottom();
+    }
+
+    /***********************
+     * Conversation actions
+     ***********************/
+    function selectConversation(id){
+      stopSpeaking();
+      state.activeId = id;
+      saveState();
+      renderSidebar();
+      renderActiveHeader();
+      renderThread();
+
+      const session = sessionsById.get(id);
+      setQuota(session);
+      checkAvailability();
+    }
+
+    function newChat(){
+      stopSpeaking();
+      const id = uuid();
+      const conv = makeConversation(id, "New chat", state.settings);
+      state.conversations.unshift(conv);
+      state.activeId = id;
+      saveState();
+      renderSidebar();
+      renderActiveHeader();
+      renderThread();
+      dropSession(id);
+      checkAvailability();
+      focusInput();
+    }
+
+    function deleteActive(){
+      stopSpeaking();
+      deleteConversationById(state.activeId, { confirmPrompt: true });
+    }
+
+    function clearAll(){
+      stopSpeaking();
+      if (!confirm("Delete ALL chats from LocalStorage?")) return;
+      sessionsById.clear();
+      localStorage.removeItem(STORAGE_KEY);
+      location.reload();
+    }
+
+    function exportActive(){
+      const conv = getActiveConversation();
+      if (!conv) return;
+      const blob = new Blob([JSON.stringify(conv, null, 2)], {type:"application/json"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${(conv.title || "chat").replace(/[^\w\-]+/g,"_").slice(0,40)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(a.href);
+    }
+
+    function capHistory(conv){
+      const all = conv.sessionData.initialPrompts || [];
+      if (!all.length) return;
+
+      const sys = all[0]?.role === "system" ? [all[0]] : [];
+      const rest = all.filter((m,i)=> !(i===0 && m.role==="system"));
+      if (rest.length > MAX_TURNS_TO_KEEP){
+        conv.sessionData.initialPrompts = sys.concat(rest.slice(rest.length - MAX_TURNS_TO_KEEP));
+      }
+    }
+
+    /***********************
+     * Sending messages
+     ***********************/
+    const inputEl = document.getElementById("input");
+    const sendBtn = document.getElementById("sendBtn");
+    const stopBtn = document.getElementById("stopBtn");
+
+    function setBusy(isBusy){
+      sendBtn.disabled = isBusy;
+      inputEl.disabled = isBusy;
+      stopBtn.style.display = isBusy ? "inline-flex" : "none";
+    }
+
+    function focusInput(){
+      setTimeout(()=> inputEl.focus(), 0);
+    }
+
+    function autosize(){
+      inputEl.style.height = "auto";
+      inputEl.style.height = Math.min(inputEl.scrollHeight, 160) + "px";
+    }
+
+    async function send(){
+      const text = (inputEl.value || "").trim();
+      if (!text) return;
+
+      const availability = await checkAvailability();
+      if (availability === "unavailable"){
+        addMessageToUI("assistant", "Prompt API is unavailable here. Try running on localhost with the required Chrome flags / origin trial enabled.", {ts: now()});
+        scrollToBottom();
+        return;
+      }
+
+      const conv = getActiveConversation();
+
+      const existing = getDisplayMessages(conv).length;
+      if (!existing && (conv.title === "New chat" || !conv.title)){
+        conv.title = text.length > 32 ? text.slice(0, 32) + "…" : text;
+      }
+
+      addMessageToUI("user", text, {ts: now()});
+      scrollToBottom();
+      inputEl.value = "";
+      autosize();
+
+      const placeholder = addMessageToUI("assistant", "", {ts: now()});
+      const contentEl = placeholder.contentEl;
+      contentEl.dataset.raw = "";
+      contentEl.innerHTML = `<p><span class="spinner"></span>Thinking…</p>`;
+      scrollToBottom();
+
+      conv.sessionData.initialPrompts.push({ role:"user", content: text, ts: now() });
+      capHistory(conv);
+      conv.updatedAt = now();
+      saveState();
+      renderSidebar();
+      renderActiveHeader();
+
+      setBusy(true);
+      currentAbort = new AbortController();
+
+      try{
+        const session = await ensureSession(conv);
+
+        const stream = session.promptStreaming(text, { signal: currentAbort.signal });
+
+        let finalText = "";
+        let lastRender = 0;
+
+        for await (const chunk of stream){
+          const part =
+            typeof chunk === "string"
+              ? chunk
+              : (chunk && typeof chunk.text === "string" ? chunk.text : "");
+
+          if (!part) continue;
+
+          if (part.length >= finalText.length && part.startsWith(finalText)) finalText = part;
+          else finalText += part;
+
+          const t = performance.now();
+          if (t - lastRender > 33){
+            setMessageContent(contentEl, finalText);
+            scrollToBottom();
+            lastRender = t;
+          }
+        }
+
+        if (!finalText.trim()) finalText = "(no output)";
+        setMessageContent(contentEl, finalText);
+        scrollToBottom();
+
+        conv.sessionData.initialPrompts.push({ role:"assistant", content: finalText, ts: now() });
+        capHistory(conv);
+        conv.updatedAt = now();
+        saveState();
+        renderSidebar();
+        setQuota(session);
+
+      } catch (err){
+        const name = err?.name || "Error";
+        let msg = "";
+        if (name === "AbortError") msg = "(stopped)";
+        else if (name === "NotAllowedError") msg = "Blocked by browser policy: creating/using the model requires user activation and the proper permissions/flags.";
+        else msg = `Error: ${name}${err?.message ? " — " + err.message : ""}`;
+
+        setMessageContent(contentEl, msg);
+        conv.sessionData.initialPrompts.push({ role:"assistant", content: msg, ts: now() });
+        capHistory(conv);
+        conv.updatedAt = now();
+        saveState();
+        renderSidebar();
+
+      } finally{
+        setBusy(false);
+        currentAbort = null;
+        focusInput();
+      }
+    }
+
+    stopBtn.addEventListener("click", () => {
+      try{ currentAbort?.abort(); } catch {}
+    });
+
+    sendBtn.addEventListener("click", send);
+
+    inputEl.addEventListener("input", autosize);
+    inputEl.addEventListener("keydown", (e) => {
+      if (e.key === "Enter" && !e.shiftKey){
+        e.preventDefault();
+        send();
+      }
+    });
+
+    /***********************
+     * Settings modal
+     ***********************/
+    const modalBackdrop = document.getElementById("modalBackdrop");
+    const settingsBtn = document.getElementById("settingsBtn");
+    const closeModalBtn = document.getElementById("closeModalBtn");
+    const saveSettingsBtn = document.getElementById("saveSettingsBtn");
+    const resetSessionBtn = document.getElementById("resetSessionBtn");
+
+    const systemPromptEl = document.getElementById("systemPrompt");
+    const temperatureEl = document.getElementById("temperature");
+    const topKEl = document.getElementById("topK");
+
+    function openModal(){
+      const conv = getActiveConversation();
+      systemPromptEl.value = (state.settings.systemPrompt || DEFAULT_SYSTEM_PROMPT);
+      temperatureEl.value = String(conv.sessionData.temperature ?? state.settings.temperature ?? 1);
+      topKEl.value = String(conv.sessionData.topK ?? state.settings.topK ?? 3);
+
+      modalBackdrop.style.display = "flex";
+      modalBackdrop.setAttribute("aria-hidden", "false");
+    }
+    function closeModal(){
+      modalBackdrop.style.display = "none";
+      modalBackdrop.setAttribute("aria-hidden", "true");
+    }
+
+    settingsBtn.addEventListener("click", openModal);
+    closeModalBtn.addEventListener("click", closeModal);
+    modalBackdrop.addEventListener("click", (e) => {
+      if (e.target === modalBackdrop) closeModal();
+    });
+
+    saveSettingsBtn.addEventListener("click", () => {
+      const sys = (systemPromptEl.value || DEFAULT_SYSTEM_PROMPT).trim() || DEFAULT_SYSTEM_PROMPT;
+      const t = Number(temperatureEl.value);
+      const k = Number(topKEl.value);
+
+      state.settings.systemPrompt = sys;
+
+      const conv = getActiveConversation();
+      conv.sessionData.temperature = Number.isFinite(t) ? t : (conv.sessionData.temperature ?? 1);
+      conv.sessionData.topK = Number.isFinite(k) ? k : (conv.sessionData.topK ?? 3);
+
+      state.settings.temperature = conv.sessionData.temperature;
+      state.settings.topK = conv.sessionData.topK;
+
+      if (!conv.sessionData.initialPrompts.length || conv.sessionData.initialPrompts[0].role !== "system"){
+        conv.sessionData.initialPrompts.unshift({role:"system", content: sys});
+      } else {
+        conv.sessionData.initialPrompts[0].content = sys;
+      }
+
+      conv.updatedAt = now();
+      saveState();
+      renderSidebar();
+      renderActiveHeader();
+
+      dropSession(conv.id);
+      closeModal();
+      checkAvailability();
+    });
+
+    resetSessionBtn.addEventListener("click", () => {
+      const conv = getActiveConversation();
+      dropSession(conv.id);
+      closeModal();
+      setQuota(null);
+      setStatus("warn", "Session will be recreated on next send.");
+    });
+
+    /***********************
+     * Wire up buttons
+     ***********************/
+    document.getElementById("newChatBtn").addEventListener("click", newChat);
+    document.getElementById("deleteBtn").addEventListener("click", deleteActive);
+    document.getElementById("clearAllBtn").addEventListener("click", clearAll);
+    document.getElementById("exportBtn").addEventListener("click", exportActive);
+    searchInputEl.addEventListener("input", renderSidebar);
+
+    /***********************
+     * Init
+     ***********************/
+    (async function init(){
+      if (apiAvailable() && typeof LanguageModel.params === "function"){
+        try{
+          const params = await LanguageModel.params();
+          if (!Number.isFinite(state.settings.temperature)) state.settings.temperature = params.defaultTemperature;
+          if (!Number.isFinite(state.settings.topK)) state.settings.topK = params.defaultTopK;
+
+          const conv = getActiveConversation();
+          conv.sessionData.temperature ??= state.settings.temperature;
+          conv.sessionData.topK ??= state.settings.topK;
+          saveState();
+        } catch {}
+      }
+
+      renderSidebar();
+      renderActiveHeader();
+      renderThread();
+      autosize();
+      await checkAvailability();
+      focusInput();
+    })();
+  </script>
+</body>
+</html>
